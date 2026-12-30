@@ -130,7 +130,7 @@ textarea{width:100%;min-height:90px;padding:10px;border:1px solid var(--line);bo
 @keyframes flip{from{opacity:.25;transform:translateX(14px)}to{opacity:1;transform:none}}
 .pageflip-back{animation:flipb .22s ease}
 @keyframes flipb{from{opacity:.25;transform:translateX(-14px)}to{opacity:1;transform:none}}
-#measurer{position:absolute;left:-9999px;top:0;visibility:hidden;pointer-events:none}
+#measurer{position:absolute;left:-9999px;top:0;visibility:hidden;pointer-events:none;height:auto!important;max-height:none!important;overflow:visible!important}
 </style>
 </head>
 <body>
@@ -207,6 +207,8 @@ function measureHTML(htmlList){
     document.body.appendChild(measurer);
   }
   measurer.style.width = m.contentW + "px";
+  measurer.style.height = "auto";
+  measurer.style.maxHeight = "none";
   measurer.style.fontSize = effectiveFont() + "px";
   measurer.innerHTML = htmlList.join("");
   return measurer.scrollHeight;
