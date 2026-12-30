@@ -27,16 +27,27 @@ button{font-family:inherit;cursor:pointer;background:none;border:none;color:inhe
 .tbtn:hover,.tbtn.on{background:var(--line)}
 .tbtn .lbl{font-size:11px;display:block;margin-top:2px;color:var(--muted)}
 #stage{flex:1;position:relative;display:flex;justify-content:center;overflow:hidden}
-#page{background:linear-gradient(to right,rgba(0,0,0,.07),transparent 4%,transparent 96%,rgba(0,0,0,.05)),var(--paper);width:min(680px,100%);height:100%;padding:28px 34px 18px;box-shadow:0 10px 34px var(--shadow);overflow:hidden;position:relative}
-@media(max-width:640px){#page{padding:20px 22px 14px}}
-#pageContent{height:100%;overflow:hidden;font-size:var(--fs);line-height:1.95;letter-spacing:.02em}
-#pageContent p{margin:0 0 .9em;text-align:justify}
+#book{display:flex;width:min(680px,100%);height:100%;box-shadow:0 10px 34px var(--shadow);position:relative}
+body.spread #book{width:min(1240px,100%)}
+.leaf{flex:1;min-width:0;position:relative;overflow:hidden;padding:28px 34px 36px;background:linear-gradient(to right,rgba(0,0,0,.07),transparent 4%,transparent 96%,rgba(0,0,0,.05)),var(--paper)}
+@media(max-width:640px){.leaf{padding:20px 22px 32px}}
+body.spread .leaf{padding:28px 38px 36px}
+body.spread #leafL{background:linear-gradient(to right,rgba(0,0,0,.05),transparent 6%,transparent 88%,rgba(0,0,0,.16)),var(--paper);border-radius:6px 0 0 6px}
+body.spread #leafR{background:linear-gradient(to left,rgba(0,0,0,.05),transparent 6%,transparent 88%,rgba(0,0,0,.16)),var(--paper);border-radius:0 6px 6px 0}
+body.spread #book::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;transform:translateX(-1px);background:linear-gradient(to bottom,transparent,rgba(0,0,0,.28) 12%,rgba(0,0,0,.28) 88%,transparent);z-index:3;pointer-events:none}
+.leafContent{height:100%;overflow:hidden;font-size:var(--fs);line-height:1.95;letter-spacing:.02em}
+.leafContent p{margin:0 0 .9em;text-align:justify}
+.leafNum{position:absolute;bottom:10px;left:0;right:0;text-align:center;font-size:12px;color:var(--muted);letter-spacing:.15em;pointer-events:none}
+body.spread .book3d{width:min(380px,38vw)}
+body.spread #book.single{width:min(680px,100%)}
+body.spread .tocpage{font-size:.92em}
+body.spread .tocitem{padding:5px 6px}
 .blk-chapter{font-size:1.42em;font-weight:700;line-height:1.55;margin:.3em 0 1em;padding-bottom:.55em;border-bottom:2px solid var(--accent)}
 .blk-h{font-size:1.12em;font-weight:700;margin:1.2em 0 .6em}
 .blk-quote{margin:.8em .4em;padding:.55em 1em;border-left:3px solid var(--accent);background:rgba(158,43,37,.05)}
 .blk-li{margin:0 0 .5em 1.4em;text-indent:-1em}
 .blk-li::before{content:"・"}
-#pageContent code{font-family:ui-monospace,Menlo,monospace;font-size:.92em}
+.leafContent code{font-family:ui-monospace,Menlo,monospace;font-size:.92em}
 mark.hl{background:var(--mark);color:inherit;padding:0 1px;border-bottom:2px solid var(--accent);border-radius:2px}
 /* ===== 3D book opening ===== */
 .bookscene{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;perspective:1400px;padding:10px}
@@ -131,7 +142,10 @@ textarea{width:100%;min-height:90px;padding:10px;border:1px solid var(--line);bo
     <button class="tbtn" id="btnTheme" title="テーマ">◐<span class="lbl">テーマ</span></button>
   </div>
   <div id="stage">
-    <div id="page"><div id="pageContent"></div></div>
+    <div id="book">
+      <div class="leaf" id="leafL"><div class="leafContent" id="contentL"></div><div class="leafNum" id="numL"></div></div>
+      <div class="leaf" id="leafR" style="display:none"><div class="leafContent" id="contentR"></div><div class="leafNum" id="numR"></div></div>
+    </div>
     <div class="zone" id="zonePrev" title="前のページ"></div>
     <div class="zone" id="zoneNext" title="次のページ"></div>
   </div>
@@ -162,9 +176,14 @@ function esc(s){ return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":
 let pages = [];
 let pageIndex = 0;
 let chapterFirstPage = [];
+let spreadMode = false;
+function isSpreadViewport(){
+  return window.innerWidth >= 900 && window.innerHeight >= 520 && window.innerWidth > window.innerHeight;
+}
 function charBudget(){
-  const pageEl = document.getElementById("page");
-  const w = pageEl.clientWidth - 68, h = pageEl.clientHeight - 46;
+  const stage = document.getElementById("stage");
+  const leafW = spreadMode ? Math.min(620, stage.clientWidth / 2) : Math.min(680, stage.clientWidth);
+  const w = leafW - 76, h = stage.clientHeight - 76;
   const fs = store.font;
   const charsPerLine = Math.max(14, Math.floor(w / fs));
   const lines = Math.max(10, Math.floor(h / (fs * 1.95)));
@@ -178,6 +197,8 @@ function blockCost(b){
   return n + 18;
 }
 function paginate(){
+  spreadMode = isSpreadViewport();
+  document.body.classList.toggle("spread", spreadMode);
   const budget = charBudget();
   pages = [{kind:"cover"}, {kind:"title"}, {kind:"toc"}, {kind:"map"}];
   chapterFirstPage = BOOK.chapters.map(() => -1);
@@ -206,6 +227,41 @@ function firstBlockOfPage(i){
 function chapterOfPage(i){
   const p = pages[i];
   return (p && p.kind === "text") ? BOOK.blocks[p.blocks[0]].ch : -1;
+}
+/* spread view: pageIndex is always the first (left) visible page.
+   Cover/title are single; TOC+map form a spread; text pages pair up
+   from the first text page (index 4), left page earlier (LTR). */
+function viewStart(i){
+  i = Math.max(0, Math.min(pages.length - 1, i));
+  if(!spreadMode) return i;
+  const kind = pages[i].kind;
+  if(kind === "cover" || kind === "title") return i;
+  if(kind === "toc" || kind === "map") return 2;
+  if(kind === "colophon"){
+    /* colophon pairs as the right page when it follows a text page start */
+    const prevStart = 4 + Math.floor(((i - 1) - 4) / 2) * 2;
+    return (i - 1 >= 4 && prevStart === i - 1) ? i - 1 : i;
+  }
+  return 4 + Math.floor((i - 4) / 2) * 2;
+}
+function visiblePages(){
+  if(!spreadMode) return [pageIndex];
+  const kind = pages[pageIndex].kind;
+  if(kind === "cover" || kind === "title") return [pageIndex];
+  if(kind === "toc") return [2, 3];
+  if(pageIndex + 1 < pages.length) return [pageIndex, pageIndex + 1];
+  return [pageIndex];
+}
+function visibleAnchorBlock(){
+  for(const i of visiblePages()){
+    const fb = firstBlockOfPage(i);
+    if(fb !== null) return fb;
+  }
+  return null;
+}
+function pageRangeLabel(){
+  const v = visiblePages();
+  return v.length > 1 ? (v[0] + 1) + "–" + (v[1] + 1) + "頁" : (v[0] + 1) + "頁";
 }
 
 /* ---------- rendering ---------- */
@@ -236,7 +292,6 @@ function coverHTML(){
     + '<div class="subtitle">英語は話せないと意味がないと<br>言われるこの時代に、<br>あえて文法を深掘る</div>'
     + '<div class="rule"></div>'
     + '<div class="author">宮田優歩</div>'
-    + '<div class="date">2026年12月30日　試作版</div>'
     + "</div></div>"
     + '<div class="book-shadow"></div>'
     + '<div class="open-hint">タップして開く</div></div>';
@@ -249,7 +304,6 @@ function titleHTML(){
     + '<div class="rule"></div>'
     + '<div class="author">宮田優歩</div>'
     + '<div class="author-en">YUHO MIYATA</div>'
-    + '<div class="date">2026年12月30日　試作版</div>'
     + "</div>";
 }
 function tocHTML(){
@@ -274,60 +328,82 @@ function colophonHTML(){
   return '<div class="colophon"><h2>奥付</h2><table>'
     + "<tr><td>書名</td><td>「英文法のロマン」<br>英語は話せないと意味がないと言われるこの時代に、あえて文法を深掘る</td></tr>"
     + "<tr><td>著者</td><td>宮田優歩（Yuho Miyata）</td></tr>"
-    + "<tr><td>発行</td><td>2026年12月30日　試作版（初版）</td></tr>"
     + "<tr><td>備考</td><td>文法議論の蓄積をもとに構成。今後も議論とともに増補される予定。</td></tr>"
     + "</table></div>";
 }
+function pageHTML(i){
+  const p = pages[i];
+  if(p.kind === "cover") return coverHTML();
+  if(p.kind === "title") return titleHTML();
+  if(p.kind === "toc") return tocHTML();
+  if(p.kind === "map") return mapHTML();
+  if(p.kind === "colophon") return colophonHTML();
+  return p.blocks.map(bi => renderBlock(BOOK.blocks[bi])).join("");
+}
 function render(dir){
-  const p = pages[pageIndex];
-  const el = document.getElementById("pageContent");
-  let html = "";
-  if(p.kind === "cover") html = coverHTML();
-  else if(p.kind === "title") html = titleHTML();
-  else if(p.kind === "toc") html = tocHTML();
-  else if(p.kind === "map") html = mapHTML();
-  else if(p.kind === "colophon") html = colophonHTML();
-  else html = p.blocks.map(i => renderBlock(BOOK.blocks[i])).join("");
-  el.innerHTML = html;
-  el.className = dir === -1 ? "pageflip-back" : "pageflip";
-  setTimeout(() => { el.className = ""; }, 240);
-  document.getElementById("pagenum").textContent = (pageIndex + 1) + " / " + pages.length + " 頁";
+  const vis = visiblePages();
+  const book = document.getElementById("book");
+  book.classList.toggle("single", vis.length === 1);
+  const leafR = document.getElementById("leafR");
+  document.getElementById("contentL").innerHTML = pageHTML(vis[0]);
+  document.getElementById("numL").textContent = (pages[vis[0]].kind === "cover" || pages[vis[0]].kind === "title") ? "" : vis[0] + 1;
+  if(vis.length > 1){
+    leafR.style.display = "";
+    document.getElementById("contentR").innerHTML = pageHTML(vis[1]);
+    document.getElementById("numR").textContent = pages[vis[1]].kind === "title" ? "" : vis[1] + 1;
+  }else{
+    leafR.style.display = "none";
+    document.getElementById("contentR").innerHTML = "";
+    document.getElementById("numR").textContent = "";
+  }
+  book.className = (vis.length === 1 ? "single " : "") + (dir === -1 ? "pageflip-back" : "pageflip");
+  setTimeout(() => { book.className = vis.length === 1 ? "single" : ""; }, 240);
+  const last = vis[vis.length - 1];
+  document.getElementById("pagenum").textContent = pageRangeLabel() + " / " + pages.length + " 頁";
   document.getElementById("btnPrev").disabled = pageIndex <= 0;
-  document.getElementById("btnNext").disabled = pageIndex >= pages.length - 1;
-  document.getElementById("progress").style.width = ((pageIndex + 1) / pages.length * 100) + "%";
+  document.getElementById("btnNext").disabled = last >= pages.length - 1;
+  document.getElementById("progress").style.width = ((last + 1) / pages.length * 100) + "%";
+  const p = pages[pageIndex];
   const ch = chapterOfPage(pageIndex);
   document.getElementById("chapterTitle").textContent =
     p.kind === "cover" || p.kind === "title" ? "「英文法のロマン」" :
-    p.kind === "toc" ? "目次" :
+    p.kind === "toc" ? (vis.length > 1 ? "目次・体系の地図" : "目次") :
     p.kind === "map" ? "体系の地図" :
     p.kind === "colophon" ? "奥付" :
     (ch >= 0 ? BOOK.chapters[ch].title : "「英文法のロマン」");
   updateBookmarkBtn();
-  const fb = firstBlockOfPage(pageIndex);
+  const fb = visibleAnchorBlock();
   if(fb !== null){ store.lastBlock = fb; save(); }
-  el.querySelectorAll("[data-goto-chapter]").forEach(btn => {
+  book.querySelectorAll("[data-goto-chapter]").forEach(btn => {
     btn.addEventListener("click", () => goTo(chapterFirstPage[Number(btn.dataset.gotoChapter)]));
   });
-  el.querySelectorAll("[data-goto-kind]").forEach(btn => {
+  book.querySelectorAll("[data-goto-kind]").forEach(btn => {
     btn.addEventListener("click", () => {
       const idx = pages.findIndex(x => x.kind === btn.dataset.gotoKind);
       if(idx >= 0) goTo(idx);
     });
   });
-  const book = document.getElementById("book3d");
-  if(book){
-    book.addEventListener("click", ev => {
+  const book3d = document.getElementById("book3d");
+  if(book3d){
+    book3d.addEventListener("click", ev => {
       ev.stopPropagation();
-      book.classList.add("opening");
-      setTimeout(() => goTo(pageIndex + 1), 620);
+      book3d.classList.add("opening");
+      setTimeout(() => goTo(1), 620);
     });
   }
 }
 function goTo(i){
-  const next = Math.max(0, Math.min(pages.length - 1, i));
+  const next = viewStart(Math.max(0, Math.min(pages.length - 1, i)));
   const dir = next < pageIndex ? -1 : 1;
   pageIndex = next;
   render(dir);
+}
+function nextView(){
+  const vis = visiblePages();
+  goTo(vis[vis.length - 1] + 1);
+}
+function prevView(){
+  goTo(pageIndex - 1);
 }
 function toast(msg){
   const t = document.getElementById("toast");
@@ -341,20 +417,22 @@ function pageAnchor(i){
   return fb !== null ? "block:" + fb : "kind:" + pages[i].kind;
 }
 function isBookmarked(){
-  const a = pageAnchor(pageIndex);
-  return store.bookmarks.some(b => b.anchor === a);
+  const anchors = visiblePages().map(pageAnchor);
+  return store.bookmarks.some(b => anchors.includes(b.anchor));
 }
 function updateBookmarkBtn(){
   document.getElementById("btnBookmark").classList.toggle("on", isBookmarked());
 }
 function toggleBookmark(){
-  const a = pageAnchor(pageIndex);
-  const idx = store.bookmarks.findIndex(b => b.anchor === a);
-  if(idx >= 0){ store.bookmarks.splice(idx, 1); toast("しおりを外しました"); }
-  else{
+  const anchors = visiblePages().map(pageAnchor);
+  const existing = store.bookmarks.filter(b => anchors.includes(b.anchor));
+  if(existing.length){
+    store.bookmarks = store.bookmarks.filter(b => !anchors.includes(b.anchor));
+    toast("しおりを外しました");
+  }else{
     const ch = chapterOfPage(pageIndex);
-    store.bookmarks.push({id:uid(), anchor:a, page:pageIndex + 1,
-      label:(ch >= 0 ? BOOK.chapters[ch].title : document.getElementById("chapterTitle").textContent) + "（" + (pageIndex + 1) + "頁）",
+    store.bookmarks.push({id:uid(), anchor:pageAnchor(pageIndex), page:pageIndex + 1,
+      label:(ch >= 0 ? BOOK.chapters[ch].title : document.getElementById("chapterTitle").textContent) + "（" + pageRangeLabel() + "）",
       at:new Date().toISOString()});
     toast("しおりを挟みました");
   }
@@ -405,7 +483,7 @@ function renderDrawer(){
   }else{
     title.textContent = "付箋・下線";
     const ch = chapterOfPage(pageIndex);
-    let out = '<div class="small">現在のページ：' + (pageIndex + 1) + "頁" + (ch >= 0 ? "（" + esc(BOOK.chapters[ch].title) + "）" : "") + "</div>"
+    let out = '<div class="small">現在のページ：' + pageRangeLabel() + (ch >= 0 ? "（" + esc(BOOK.chapters[ch].title) + "）" : "") + "</div>"
       + '<textarea id="noteText" placeholder="このページに付箋を貼る…"></textarea>'
       + '<div style="margin:10px 0 18px"><button class="primary" id="btnAddNote">付箋を貼る</button></div>'
       + '<h3 style="margin:0 0 8px;font-size:14px">付箋一覧</h3>';
@@ -432,7 +510,7 @@ function renderDrawer(){
       if(!text){ toast("付箋の内容を入力してください"); return; }
       const c2 = chapterOfPage(pageIndex);
       store.notes.push({id:uid(), anchor:pageAnchor(pageIndex), page:pageIndex + 1,
-        label:(c2 >= 0 ? BOOK.chapters[c2].title : document.getElementById("chapterTitle").textContent) + "（" + (pageIndex + 1) + "頁）",
+        label:(c2 >= 0 ? BOOK.chapters[c2].title : document.getElementById("chapterTitle").textContent) + "（" + pageRangeLabel() + "）",
         text:text, at:new Date().toISOString()});
       save(); renderDrawer(); toast("付箋を貼りました");
     });
@@ -512,20 +590,20 @@ document.getElementById("btnUnderline").addEventListener("click", () => {
 });
 
 /* ---------- controls ---------- */
-document.getElementById("btnPrev").addEventListener("click", () => goTo(pageIndex - 1));
-document.getElementById("btnNext").addEventListener("click", () => goTo(pageIndex + 1));
+document.getElementById("btnPrev").addEventListener("click", prevView);
+document.getElementById("btnNext").addEventListener("click", nextView);
 document.getElementById("zonePrev").addEventListener("click", () => {
   if(window.getSelection() && !window.getSelection().isCollapsed) return;
-  goTo(pageIndex - 1);
+  prevView();
 });
 document.getElementById("zoneNext").addEventListener("click", () => {
   if(window.getSelection() && !window.getSelection().isCollapsed) return;
-  goTo(pageIndex + 1);
+  nextView();
 });
 document.addEventListener("keydown", e => {
   if(e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
-  if(e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); goTo(pageIndex + 1); }
-  if(e.key === "ArrowLeft") { e.preventDefault(); goTo(pageIndex - 1); }
+  if(e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); nextView(); }
+  if(e.key === "ArrowLeft") { e.preventDefault(); prevView(); }
   if(e.key === "Escape") closeDrawer();
 });
 let touchX = null;
@@ -533,7 +611,7 @@ document.getElementById("stage").addEventListener("touchstart", e => { touchX = 
 document.getElementById("stage").addEventListener("touchend", e => {
   if(touchX === null) return;
   const dx = e.changedTouches[0].clientX - touchX;
-  if(Math.abs(dx) > 60 && window.getSelection().isCollapsed) goTo(pageIndex + (dx < 0 ? 1 : -1));
+  if(Math.abs(dx) > 60 && window.getSelection().isCollapsed){ if(dx < 0) nextView(); else prevView(); }
   touchX = null;
 }, {passive:true});
 document.getElementById("btnToc").addEventListener("click", () => openDrawer("toc"));
@@ -552,9 +630,11 @@ document.getElementById("btnFont").addEventListener("click", () => {
   const i = sizes.indexOf(store.font);
   store.font = sizes[(i + 1) % sizes.length];
   applyFont(); save();
-  const anchor = firstBlockOfPage(pageIndex);
+  const anchor = visibleAnchorBlock();
+  const kind = pages[pageIndex].kind;
   paginate();
-  pageIndex = anchor !== null ? pageOfBlock(anchor) : Math.min(pageIndex, pages.length - 1);
+  pageIndex = anchor !== null ? viewStart(pageOfBlock(anchor))
+    : viewStart(Math.max(0, pages.findIndex(x => x.kind === kind)));
   render(0);
   toast("文字サイズ " + store.font + "px");
 });
@@ -562,9 +642,11 @@ let resizeTimer = null;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    const anchor = firstBlockOfPage(pageIndex);
+    const anchor = visibleAnchorBlock();
+    const kind = pages[pageIndex].kind;
     paginate();
-    pageIndex = anchor !== null ? pageOfBlock(anchor) : Math.min(pageIndex, pages.length - 1);
+    pageIndex = anchor !== null ? viewStart(pageOfBlock(anchor))
+      : viewStart(Math.max(0, pages.findIndex(x => x.kind === kind)));
     render(0);
   }, 200);
 });
